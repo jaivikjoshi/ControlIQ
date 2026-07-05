@@ -1,0 +1,78 @@
+{
+  "title": "ControlIQ — Fleet Health",
+  "uid": "controliq-fleet",
+  "tags": ["controliq", "robotics"],
+  "refresh": "10s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Total Events Ingested",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(ingestion_events_ingested_total)", "legendFormat": "Total Events"}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"}
+    },
+    {
+      "id": 2,
+      "title": "Ingestion Rate (events/s)",
+      "type": "graph",
+      "gridPos": {"x": 6, "y": 0, "w": 18, "h": 8},
+      "targets": [
+        {
+          "expr": "rate(ingestion_events_ingested_total[1m])",
+          "legendFormat": "Events/sec"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "API p95 Latency",
+      "type": "graph",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(api_latency_seconds_bucket[5m])) by (le, path))",
+          "legendFormat": "p95 {{path}}"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(api_latency_seconds_bucket[5m])) by (le, path))",
+          "legendFormat": "p50 {{path}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Ingestion Batch Duration (ms)",
+      "type": "graph",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(ingestion_batch_duration_ms_bucket[5m]))",
+          "legendFormat": "p95 batch duration"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Failed Events (Dead Letter)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 16, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(ingestion_events_failed_total)", "legendFormat": "Failed"}],
+      "options": {"colorMode": "background", "thresholds": {"steps": [{"color": "green", "value": 0}, {"color": "red", "value": 1}]}}
+    },
+    {
+      "id": 6,
+      "title": "HTTP Request Rate by Endpoint",
+      "type": "graph",
+      "gridPos": {"x": 6, "y": 16, "w": 18, "h": 8},
+      "targets": [
+        {
+          "expr": "sum(rate(api_requests_total[1m])) by (path)",
+          "legendFormat": "{{path}}"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 38
+}

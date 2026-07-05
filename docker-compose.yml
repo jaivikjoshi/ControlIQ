@@ -1,0 +1,192 @@
+version: "3.9"
+
+services:
+  # ─── Infrastructure ───────────────────────────────────────────────────────
+  timescaledb:
+    image: timescale/timescaledb:latest-pg15
+    container_name: controliq-timescaledb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-controliq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-controliq_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-controliq}
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-controliq}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: controliq-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: controliq-mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-i", "hc", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Observability ────────────────────────────────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: controliq-otel
+    command: ["--config=/etc/otel-collector-config.yml"]
+    volumes:
+      - ./observability/otel-collector-config.yml:/etc/otel-collector-config.yml:ro
+    ports:
+      - "4317:4317"   # gRPC
+      - "4318:4318"   # HTTP
+      - "8888:8888"   # OTel metrics
+    depends_on:
+      - prometheus
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: controliq-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: controliq-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+
+  # ─── Application Services ─────────────────────────────────────────────────
+  ingestion:
+    build:
+      context: ./ingestion
+      dockerfile: Dockerfile
+    container_name: controliq-ingestion
+    environment:
+      POSTGRES_HOST: timescaledb
+      POSTGRES_USER: ${POSTGRES_USER:-controliq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-controliq_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-controliq}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: ingestion
+    ports:
+      - "8001:8001"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  analytics:
+    build:
+      context: ./analytics
+      dockerfile: Dockerfile
+    container_name: controliq-analytics
+    environment:
+      POSTGRES_HOST: timescaledb
+      POSTGRES_USER: ${POSTGRES_USER:-controliq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-controliq_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-controliq}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: analytics
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: controliq-api
+    environment:
+      POSTGRES_HOST: timescaledb
+      POSTGRES_USER: ${POSTGRES_USER:-controliq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-controliq_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-controliq}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: api
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  generator:
+    build:
+      context: ./generator
+      dockerfile: Dockerfile
+    container_name: controliq-generator
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      GENERATOR_DRONES: ${GENERATOR_DRONES:-50}
+      GENERATOR_RATE_HZ: ${GENERATOR_RATE_HZ:-10}
+      GENERATOR_DURATION_S: ${GENERATOR_DURATION_S:-3600}
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    profiles:
+      - generate
+    restart: "no"
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: controliq-dashboard
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    profiles:
+      - frontend
+
+volumes:
+  timescale_data:
+  redis_data:
