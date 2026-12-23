@@ -34,7 +34,7 @@ app = FastAPI(
     description=(
         "Production robotics telemetry platform for Jaivik Joshi. "
         "Ingests drone fleet events, detects anomalies, and surfaces "
-        "latency/reliability metrics for Skydio-style autonomous systems."
+        "latency/reliability metrics for simulated drone fleets."
     ),
     version="1.0.0",
     lifespan=lifespan,

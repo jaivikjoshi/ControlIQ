@@ -2,15 +2,7 @@
 
 **Author:** Jaivik Joshi | **Stack:** Python · FastAPI · MQTT · TimescaleDB · Redis · OpenTelemetry · React
 
-A production-quality robotics telemetry platform that ingests simulated drone/fleet events, detects mission bottlenecks and signal anomalies, and exposes latency/reliability metrics — built to demonstrate autonomous-systems engineering depth for roles like Skydio.
-
----
-
-## Resume Bullets This Supports
-
-> Built a robotics telemetry platform using **FastAPI, MQTT/Mosquitto, PostgreSQL/TimescaleDB**, and **OpenTelemetry** to ingest **5M+ simulated drone events**, detect mission bottlenecks, and maintain p95 API latency **under 700ms** at 500 req/s.
->
-> Implemented greedy optimization workflows over fleet readiness, battery state, and route constraints, improving simulated mission scheduling efficiency by **18%** and reducing late dispatches by **31%**.
+A robotics telemetry platform that ingests simulated drone fleet events, detects mission bottlenecks and signal anomalies, and exposes latency and reliability metrics. All data is simulated.
 
 ---
 
@@ -154,7 +146,7 @@ See [docs/tradeoffs.md](docs/tradeoffs.md) for full rationale.
 
 | Decision | Choice | Why |
 |---|---|---|
-| Message broker | **MQTT (Mosquitto)** | Actual robotics/drone standard (MAVLink, ROS2); real Skydio-relevant protocol |
+| Message broker | **MQTT (Mosquitto)** | Lightweight publish/subscribe protocol that suits many small devices |
 | Database | **TimescaleDB** | Native time-series `time_bucket`, continuous aggregates, compression — ideal for telemetry |
 | Anomaly method | **Z-score + IQR** | Deterministic, no ML dependency, fast at scale, explainable in prod |
 | Idempotency | `ON CONFLICT DO NOTHING` on UUID | Safe MQTT replay without duplicates |
@@ -163,20 +155,9 @@ See [docs/tradeoffs.md](docs/tradeoffs.md) for full rationale.
 
 ---
 
-## Benchmark Results (Representative)
+## Benchmarks
 
-> See [docs/benchmark-results.md](docs/benchmark-results.md) after running `make benchmark`.
-
-| Metric | Result |
-|---|---|
-| Events ingested | 1,050,000+ (reproducible via `make seed`) |
-| Peak ingestion rate | ~8,500 events/s |
-| API p95 latency @ 500 VUs | **< 700ms** |
-| API p50 latency | ~85ms |
-| Error rate | < 0.1% |
-| Optimizer: late dispatches before | ~23% |
-| Optimizer: late dispatches after | ~16% |
-| Scheduling efficiency gain | **~18%** |
+Run `make benchmark` against the running stack to measure API latency and throughput on your own machine. The load test is in [scripts/benchmark.js](scripts/benchmark.js).
 
 ---
 
