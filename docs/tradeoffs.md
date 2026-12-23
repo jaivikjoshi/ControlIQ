@@ -4,7 +4,7 @@
 
 **Choice: MQTT (Mosquitto) primary**
 
-MQTT is the actual protocol used in production drone systems (MAVLink over MQTT, ROS2 with mqtt_client, Skydio cloud comms). It has native QoS levels that map directly to telemetry reliability requirements (QoS 1 = at-least-once, matching our idempotent ingestion design).
+MQTT is a lightweight publish/subscribe protocol that suits many small devices sending telemetry. It has native QoS levels that map directly to telemetry reliability requirements (QoS 1 = at-least-once, matching our idempotent ingestion design).
 
 Kafka would add operational complexity (ZooKeeper/KRaft, partition management, consumer groups) that is not justified for a single-fleet workload of ~10k events/s. The architecture is Kafka-ready: the ingestion consumer interface can be swapped to a Kafka consumer by changing `consumer.py` to use `aiokafka` without changing the DB layer.
 
